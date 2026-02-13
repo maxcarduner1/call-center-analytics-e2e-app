@@ -1,0 +1,2871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Call Center Quality Scoring</title>
+    <!-- Markdown parser for agent responses -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #f5f5f5;
+            height: 100vh;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .container {
+            width: 100%;
+            max-width: none;
+            height: 100vh;
+            margin: 0;
+            padding: 0 20px; /* Add padding for content spacing */
+            background: white;
+            border-radius: 0;
+            box-shadow: none;
+            overflow-y: auto;
+        }
+
+        header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        header h1 {
+            font-size: 2rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        header p {
+            opacity: 0.9;
+            font-size: 1rem;
+        }
+
+        .content {
+            padding: 30px;
+        }
+
+        /* View Selector */
+        .view-selector {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .view-btn {
+            padding: 12px 30px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .view-btn:hover {
+            background: #f0f1ff;
+        }
+
+        .view-btn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: transparent;
+        }
+
+        /* Views */
+        #allCallsView {
+            display: block;
+        }
+
+        #ccrView {
+            display: none;
+        }
+
+        #callDetailView {
+            display: none;
+        }
+
+        #comparisonView {
+            display: none;
+        }
+
+        /* CCR View Styles */
+        .ccr-selector-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .ccr-selector-section label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .ccr-selector-section select {
+            width: 100%;
+            max-width: 400px;
+            padding: 12px 16px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 1rem;
+            background: white;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .ccr-selector-section select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .ccr-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .ccr-stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+
+        .ccr-stat-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+        }
+
+        .ccr-stat-value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .ccr-stat-card.highlight {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .ccr-stat-card.highlight .ccr-stat-label {
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .ccr-stat-card.highlight .ccr-stat-value {
+            color: white;
+        }
+
+        /* Comparison View Styles */
+        .comparison-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .comparison-header h2 {
+            font-size: 1.8rem;
+            color: #333;
+        }
+
+        .comparison-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-compare {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-compare:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn-compare:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+            align-items: stretch;
+        }
+
+        .comparison-card {
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            overflow: hidden;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .comparison-card:hover {
+            border-color: #667eea;
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+        }
+
+        .comparison-card-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .comparison-card-header h3 {
+            font-size: 1.2rem;
+            margin-bottom: 5px;
+        }
+
+        .comparison-card-header .date {
+            font-size: 0.85rem;
+            opacity: 0.9;
+        }
+
+        .comparison-card-body {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .comparison-score-display {
+            text-align: center;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .comparison-score-display .label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .comparison-score-display .value {
+            font-size: 2.5rem;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .comparison-criteria {
+            margin-bottom: 20px;
+        }
+
+        .comparison-criteria-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .comparison-score-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            font-size: 0.9rem;
+        }
+
+        .comparison-score-row .name {
+            color: #666;
+        }
+
+        .comparison-score-row .score {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .comparison-transcript {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+            line-height: 1.6;
+        }
+
+        .comparison-card-footer {
+            margin-top: auto;
+        }
+
+        .comparison-transcript-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .checkbox-cell {
+            width: 40px;
+            text-align: center;
+        }
+
+        .checkbox-cell input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .selected-count {
+            background: #667eea;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        /* Human Evaluation Styles */
+        .human-override-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            background: #ff9800;
+            color: white;
+            margin-left: 8px;
+        }
+
+        .edit-evaluation-btn {
+            background: #ff9800;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: all 0.2s;
+        }
+
+        .edit-evaluation-btn:hover {
+            background: #f57c00;
+            transform: translateY(-1px);
+        }
+
+        .evaluation-metadata {
+            background: #fff3e0;
+            border-left: 4px solid #ff9800;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+
+        .evaluation-metadata h4 {
+            color: #e65100;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+
+        .evaluation-metadata p {
+            margin: 5px 0;
+            color: #666;
+        }
+
+        .feedback-box {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 10px;
+            white-space: pre-wrap;
+            font-style: italic;
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.3s;
+        }
+
+        .modal.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: auto;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 800px;
+            width: 90%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            animation: slideIn 0.3s;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateY(-50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .modal-header h2 {
+            font-size: 1.8rem;
+            color: #333;
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            font-size: 2rem;
+            color: #999;
+            cursor: pointer;
+            padding: 0;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: all 0.2s;
+        }
+
+        .close-modal:hover {
+            background: #f0f0f0;
+            color: #333;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+        }
+
+        .form-group input[type="text"],
+        .form-group input[type="number"],
+        .form-group textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+
+        .form-group textarea {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        .form-group input:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .score-inputs-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .score-input-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .score-input-label {
+            font-weight: 500;
+            color: #555;
+        }
+
+        .score-category-header {
+            font-weight: 600;
+            color: #667eea;
+            margin-top: 20px;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 2px solid #f0f0f0;
+        }
+
+        .btn-cancel {
+            background: #e0e0e0;
+            color: #666;
+        }
+
+        .btn-cancel:hover {
+            background: #d0d0d0;
+        }
+
+        .btn-save {
+            background: #4caf50;
+            color: white;
+        }
+
+        .btn-save:hover {
+            background: #45a049;
+        }
+
+        .btn-delete {
+            background: #f44336;
+            color: white;
+            margin-right: auto;
+        }
+
+        .btn-delete:hover {
+            background: #da190b;
+        }
+
+        /* Agent Assistant Styles - Split Screen Layout */
+        .app-wrapper {
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #mainContent {
+            width: 100% !important; /* Force full width by default */
+            max-width: none !important;
+            overflow-y: auto;
+            transition: all 0.3s ease;
+        }
+
+        /* When agent is open, shrink main content */
+        #mainContent.split {
+            width: 60% !important;
+            max-width: none !important;
+        }
+
+        .agent-panel {
+            position: fixed;
+            top: 0;
+            right: 0;
+            width: 40%;
+            height: 100vh;
+            background: white;
+            box-shadow: -2px 0 20px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            transition: transform 0.3s ease-in-out, opacity 0.3s ease-in-out;
+            display: flex;
+            flex-direction: column;
+            transform: translateX(100%); /* Hidden off-screen to the right */
+            opacity: 0;
+            pointer-events: none; /* Can't interact when hidden */
+        }
+
+        .agent-panel.open {
+            transform: translateX(0); /* Slide in from right */
+            opacity: 1;
+            pointer-events: auto; /* Can interact when visible */
+        }
+
+        .agent-panel-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .agent-panel-header h3 {
+            font-size: 1.3rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        #agentBtn.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .agent-close {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.5rem;
+            cursor: pointer;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            transition: background 0.2s;
+        }
+
+        .agent-close:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .agent-chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            background: #f5f5f5;
+        }
+
+        .agent-message {
+            display: flex;
+            flex-direction: column;
+            max-width: 80%;
+            animation: fadeIn 0.3s;
+        }
+
+        .agent-message.user {
+            align-self: flex-end;
+        }
+
+        .agent-message.assistant {
+            align-self: flex-start;
+        }
+
+        .agent-message-bubble {
+            padding: 12px 16px;
+            border-radius: 18px;
+            word-wrap: break-word;
+            line-height: 1.5;
+        }
+
+        /* Markdown formatting in agent messages */
+        .agent-message.assistant .agent-message-bubble {
+            line-height: 1.6;
+        }
+
+        .agent-message-bubble h1,
+        .agent-message-bubble h2,
+        .agent-message-bubble h3,
+        .agent-message-bubble h4 {
+            margin-top: 16px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+
+        .agent-message-bubble h1 { font-size: 1.5rem; }
+        .agent-message-bubble h2 { font-size: 1.3rem; }
+        .agent-message-bubble h3 { font-size: 1.1rem; }
+        .agent-message-bubble h4 { font-size: 1rem; }
+
+        .agent-message-bubble p {
+            margin: 8px 0;
+        }
+
+        .agent-message-bubble ul,
+        .agent-message-bubble ol {
+            margin: 8px 0;
+            padding-left: 24px;
+        }
+
+        .agent-message-bubble li {
+            margin: 4px 0;
+        }
+
+        .agent-message-bubble table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 12px 0;
+            font-size: 0.9rem;
+        }
+
+        .agent-message-bubble th,
+        .agent-message-bubble td {
+            border: 1px solid #ddd;
+            padding: 8px 12px;
+            text-align: left;
+        }
+
+        .agent-message-bubble th {
+            background: #f5f5f5;
+            font-weight: 600;
+        }
+
+        .agent-message-bubble tr:nth-child(even) {
+            background: #fafafa;
+        }
+
+        .agent-message-bubble code {
+            background: #f5f5f5;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+
+        .agent-message-bubble pre {
+            background: #f5f5f5;
+            padding: 12px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 8px 0;
+        }
+
+        .agent-message-bubble pre code {
+            background: none;
+            padding: 0;
+        }
+
+        .agent-message-bubble blockquote {
+            border-left: 4px solid #667eea;
+            padding-left: 12px;
+            margin: 8px 0;
+            color: #666;
+        }
+
+        .agent-message-bubble hr {
+            border: none;
+            border-top: 1px solid #ddd;
+            margin: 16px 0;
+        }
+
+        .agent-message-bubble strong {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .agent-message-bubble em {
+            font-style: italic;
+        }
+
+        .agent-message.user .agent-message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .agent-message.assistant .agent-message-bubble {
+            background: white;
+            color: #333;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        .agent-input-container {
+            padding: 20px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .agent-input-form {
+            display: flex;
+            gap: 10px;
+        }
+
+        .agent-input {
+            flex: 1;
+            padding: 12px 16px;
+            border: 1px solid #ddd;
+            border-radius: 24px;
+            font-size: 1rem;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .agent-input:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .agent-send-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 45px;
+            height: 45px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: all 0.2s;
+        }
+
+        .agent-send-btn:hover:not(:disabled) {
+            transform: scale(1.05);
+        }
+
+        .agent-send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .agent-welcome {
+            text-align: center;
+            padding: 40px 20px;
+            color: #666;
+        }
+
+        .agent-welcome-icon {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+
+        .agent-welcome h4 {
+            font-size: 1.3rem;
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .agent-typing {
+            display: flex;
+            gap: 5px;
+            padding: 12px 16px;
+        }
+
+        .agent-typing-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #999;
+            animation: typing 1.4s infinite;
+        }
+
+        .agent-typing-dot:nth-child(2) {
+            animation-delay: 0.2s;
+        }
+
+        .agent-typing-dot:nth-child(3) {
+            animation-delay: 0.4s;
+        }
+
+        @keyframes typing {
+            0%, 60%, 100% {
+                transform: translateY(0);
+            }
+            30% {
+                transform: translateY(-10px);
+            }
+        }
+
+        @media (max-width: 1024px) {
+            .agent-panel {
+                width: 50%;
+                right: -50%;
+            }
+
+            #mainContent.split {
+                width: 50%;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .agent-panel {
+                width: 100%;
+                right: -100%;
+            }
+
+            #mainContent.split {
+                display: none;
+            }
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+
+        .call-count {
+            font-size: 1.5rem;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 25px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .filter-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .filter-group label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 5px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .filter-group input {
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            transition: all 0.2s;
+        }
+
+        .filter-group input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .filter-actions {
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #666;
+        }
+
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+
+        .btn-back {
+            background: #6c757d;
+            color: white;
+            margin-bottom: 20px;
+        }
+
+        .btn-back:hover {
+            background: #5a6268;
+        }
+
+        .calls-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+
+        .calls-table thead {
+            background: #f8f9fa;
+        }
+
+        .calls-table th {
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+            color: #666;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .calls-table td {
+            padding: 18px 15px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .calls-table tbody tr {
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .calls-table tbody tr:hover {
+            background: #f8f9fa;
+        }
+
+        .score-badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .score-high {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .score-medium {
+            background: #fff3cd;
+            color: #856404;
+        }
+
+        .score-low {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        /* Call Detail View */
+        .call-header {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+        }
+
+        .call-header h2 {
+            font-size: 1.8rem;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        .call-metadata {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .metadata-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .metadata-label {
+            font-size: 0.8rem;
+            color: #666;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 5px;
+        }
+
+        .metadata-value {
+            font-size: 1.1rem;
+            color: #333;
+            font-weight: 500;
+        }
+
+        .section {
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            font-size: 1.4rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #667eea;
+        }
+
+        .transcript-box {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 8px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+
+        /* iMessage-style conversation */
+        .conversation {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .message {
+            display: flex;
+            flex-direction: column;
+            max-width: 70%;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.agent {
+            align-self: flex-start;
+        }
+
+        .message.customer {
+            align-self: flex-end;
+        }
+
+        .message-header {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #666;
+            margin-bottom: 5px;
+            padding: 0 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .message.agent .message-header {
+            color: #667eea;
+        }
+
+        .message.customer .message-header {
+            color: #764ba2;
+        }
+
+        .message-bubble {
+            padding: 12px 16px;
+            border-radius: 18px;
+            line-height: 1.5;
+            word-wrap: break-word;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        .message.agent .message-bubble {
+            background: #e8eaf6;
+            color: #333;
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.customer .message-bubble {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .total-score-section {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 8px;
+            text-align: center;
+            margin-bottom: 25px;
+        }
+
+        .scorecard {
+            display: grid;
+            gap: 20px;
+        }
+
+        .criteria-section {
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .criteria-header {
+            background: #667eea;
+            color: white;
+            padding: 15px 20px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+
+        .criteria-header:hover {
+            background: #5568d3;
+        }
+
+        .criteria-toggle {
+            font-size: 1.2rem;
+        }
+
+        .criteria-content {
+            padding: 20px;
+            background: white;
+        }
+
+        .criteria-content.collapsed {
+            display: none;
+        }
+
+        .score-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            background: #f8f9fa;
+            border-radius: 6px;
+        }
+
+        .score-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .score-name {
+            font-weight: 500;
+            color: #333;
+            text-transform: capitalize;
+        }
+
+        .score-value {
+            font-weight: 600;
+            font-size: 1.1rem;
+        }
+
+        .total-score-section h3 {
+            font-size: 1.2rem;
+            margin-bottom: 10px;
+            opacity: 0.9;
+        }
+
+        .total-score-value {
+            font-size: 3rem;
+            font-weight: 700;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-size: 1.1rem;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 20px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .empty-state-icon {
+            font-size: 4rem;
+            margin-bottom: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .filters {
+                grid-template-columns: 1fr;
+            }
+
+            .calls-table {
+                font-size: 0.9rem;
+            }
+
+            .calls-table th,
+            .calls-table td {
+                padding: 10px 8px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-wrapper">
+        <div class="container" id="mainContent">
+            <header>
+                <h1>📞 Call Center Quality Scoring</h1>
+                <p>AI-Powered Call Analysis Dashboard</p>
+            </header>
+
+            <div class="content">
+            <!-- View Selector -->
+            <div class="view-selector">
+                <button class="view-btn active" onclick="showView('allCalls')">📊 All Calls View</button>
+                <button class="view-btn" onclick="showView('ccr')">👤 CCR View</button>
+                <button class="view-btn" id="agentBtn" onclick="toggleAgentPanel()">🤖 AI Assistant</button>
+            </div>
+
+            <!-- All Calls View -->
+            <div id="allCallsView">
+                <div class="stats">
+                    <div class="call-count" id="callCount">Loading calls...</div>
+                </div>
+
+                <div class="filters">
+                    <div class="filter-group">
+                        <label for="memberIdFilter">Member ID</label>
+                        <input type="text" id="memberIdFilter" placeholder="Enter member ID">
+                    </div>
+                    <div class="filter-group">
+                        <label for="minScoreFilter">Minimum Score</label>
+                        <input type="number" id="minScoreFilter" placeholder="0-60" min="0" max="60">
+                    </div>
+                    <div class="filter-group">
+                        <label for="startDateFilter">Start Date</label>
+                        <input type="date" id="startDateFilter">
+                    </div>
+                    <div class="filter-group">
+                        <label for="endDateFilter">End Date</label>
+                        <input type="date" id="endDateFilter">
+                    </div>
+                    <div class="filter-group">
+                        <label for="ccrFilter">Call Center Rep</label>
+                        <input type="text" id="ccrFilter" placeholder="Enter CCR ID">
+                    </div>
+                    <div class="filter-actions">
+                        <button class="btn-primary" onclick="applyFilters()">Apply Filters</button>
+                        <button class="btn-secondary" onclick="clearFilters()">Clear</button>
+                    </div>
+                </div>
+
+                <div id="callsTableContainer"></div>
+            </div>
+
+            <!-- CCR View -->
+            <div id="ccrView">
+                <div class="ccr-selector-section">
+                    <label for="ccrSelect">Select Call Center Representative</label>
+                    <select id="ccrSelect" onchange="loadCCRData()">
+                        <option value="">Loading CCRs...</option>
+                    </select>
+                </div>
+
+                <div id="ccrStatsContainer"></div>
+                
+                <div id="comparisonControls" style="display: none; margin-bottom: 20px; text-align: center;">
+                    <span class="selected-count" id="selectedCount">0 calls selected</span>
+                    <button class="btn-compare" id="compareBtn" onclick="showComparison()" disabled>
+                        Compare Selected Calls
+                    </button>
+                </div>
+                
+                <div id="ccrCallsContainer"></div>
+            </div>
+
+            <!-- Comparison View -->
+            <div id="comparisonView">
+                <div class="comparison-header">
+                    <h2>Side-by-Side Comparison</h2>
+                    <div class="comparison-actions">
+                        <button class="btn-back" onclick="returnToCCRView()">← Back to CCR View</button>
+                    </div>
+                </div>
+                <div id="comparisonContent"></div>
+            </div>
+
+            <!-- Call Detail View -->
+            <div id="callDetailView">
+                <button class="btn-back" onclick="returnToPreviousView()">← Back</button>
+                <div id="callDetailContent"></div>
+            </div>
+        </div> <!-- Close content -->
+    </div> <!-- Close container / mainContent -->
+
+    <!-- Agent Assistant Panel (Split Screen) -->
+    <div id="agentPanel" class="agent-panel">
+        <div class="agent-panel-header">
+            <h3>
+                <span>🤖</span>
+                <span>AI Assistant</span>
+            </h3>
+            <button class="agent-close" onclick="toggleAgentPanel()">&times;</button>
+        </div>
+        
+        <div id="agentChatContainer" class="agent-chat-container">
+            <div class="agent-welcome">
+                <div class="agent-welcome-icon">👋</div>
+                <h4>Hello! I'm your AI Assistant</h4>
+                <p>Ask me anything about call center analytics, quality scores, or specific calls.</p>
+            </div>
+        </div>
+        
+        <div class="agent-input-container">
+            <form class="agent-input-form" onsubmit="sendAgentMessage(event)">
+                <input 
+                    type="text" 
+                    id="agentInput" 
+                    class="agent-input" 
+                    placeholder="Type your question..." 
+                    autocomplete="off"
+                >
+                <button type="submit" class="agent-send-btn" id="agentSendBtn">
+                    ➤
+                </button>
+            </form>
+        </div>
+    </div>
+
+    </div> <!-- Close app-wrapper -->
+
+    <!-- Edit Evaluation Modal -->
+    <div id="evaluationModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Edit Evaluation</h2>
+                <button class="close-modal" onclick="closeEvaluationModal()">&times;</button>
+            </div>
+            
+            <form id="evaluationForm" onsubmit="saveEvaluation(event)">
+                <div class="form-group">
+                    <label for="evaluatorName">Your Name</label>
+                    <input type="text" id="evaluatorName" required placeholder="Enter your name">
+                </div>
+
+                <div class="score-category-header">Criteria 1: Technical Aspects</div>
+                <div class="score-inputs-grid">
+                    <div class="score-input-row">
+                        <span class="score-input-label">Recording Disclosure</span>
+                        <input type="number" id="score_recording_disclosure" min="0" max="10" required>
+                    </div>
+                    <div class="score-input-row">
+                        <span class="score-input-label">Member Authentication</span>
+                        <input type="number" id="score_member_authentication" min="0" max="10" required>
+                    </div>
+                    <div class="score-input-row">
+                        <span class="score-input-label">Call Closing</span>
+                        <input type="number" id="score_call_closing" min="0" max="10" required>
+                    </div>
+                </div>
+
+                <div class="score-category-header">Criteria 2: Quality of Service</div>
+                <div class="score-inputs-grid">
+                    <div class="score-input-row">
+                        <span class="score-input-label">Professionalism</span>
+                        <input type="number" id="score_professionalism" min="0" max="10" required>
+                    </div>
+                    <div class="score-input-row">
+                        <span class="score-input-label">Program Information</span>
+                        <input type="number" id="score_program_information" min="0" max="10" required>
+                    </div>
+                    <div class="score-input-row">
+                        <span class="score-input-label">Demeanor</span>
+                        <input type="number" id="score_demeanor" min="0" max="10" required>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 25px;">
+                    <label for="totalScore">Total Score (0-60)</label>
+                    <input type="number" id="totalScore" min="0" max="60" required readonly>
+                </div>
+
+                <div class="form-group">
+                    <label for="feedbackText">Feedback / Notes</label>
+                    <textarea id="feedbackText" placeholder="Enter your feedback, suggestions, or notes about this call..."></textarea>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" class="btn-delete" onclick="deleteEvaluation()" id="deleteBtn" style="display:none;">Delete Override</button>
+                    <button type="button" class="btn-cancel" onclick="closeEvaluationModal()">Cancel</button>
+                    <button type="submit" class="btn-save">Save Evaluation</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // SUMMARY: Application state and initialization
+        // Tracks current filters, view mode, and loads initial data on page load
+        let currentFilters = {};
+        let currentView = 'allCalls'; // Track which view we're in: 'allCalls' or 'ccr'
+        let currentCallData = null; // Store current call data for editing
+        let selectedCallIds = new Set(); // Track selected calls for comparison
+        let currentCCRId = null; // Track current CCR being viewed
+
+        // Load calls and CCRs on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadCalls();
+            loadCCRList();
+            
+            // Auto-calculate total score when individual scores change
+            const scoreInputs = document.querySelectorAll('#evaluationForm input[type="number"]:not(#totalScore)');
+            scoreInputs.forEach(input => {
+                input.addEventListener('input', calculateTotalScore);
+            });
+        });
+
+        // SUMMARY: View switching functionality
+        // Handles switching between All Calls View and CCR View
+        function showView(viewName) {
+            currentView = viewName;
+            
+            // Update button states
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            // Show/hide appropriate views
+            if (viewName === 'allCalls') {
+                // Clear CCR-specific state when switching to All Calls
+                clearCCRState();
+                
+                document.getElementById('allCallsView').style.display = 'block';
+                document.getElementById('ccrView').style.display = 'none';
+                document.getElementById('callDetailView').style.display = 'none';
+                document.getElementById('comparisonView').style.display = 'none';
+                loadCalls();
+            } else if (viewName === 'ccr') {
+                document.getElementById('allCallsView').style.display = 'none';
+                document.getElementById('ccrView').style.display = 'block';
+                document.getElementById('callDetailView').style.display = 'none';
+                document.getElementById('comparisonView').style.display = 'none';
+                // CCR data will load when user selects a CCR
+            }
+        }
+
+        // SUMMARY: Clear CCR-specific state
+        // Resets all CCR drill-down state when exiting CCR view
+        function clearCCRState() {
+            // Reset CCR selection
+            const ccrSelect = document.getElementById('ccrSelect');
+            if (ccrSelect) {
+                ccrSelect.value = '';
+            }
+            
+            // Clear selected calls for comparison
+            selectedCallIds.clear();
+            currentCCRId = null;
+            
+            // Clear CCR data containers
+            document.getElementById('ccrStatsContainer').innerHTML = '';
+            document.getElementById('ccrCallsContainer').innerHTML = '';
+            document.getElementById('comparisonControls').style.display = 'none';
+            
+            // Reset comparison button
+            updateComparisonButton();
+        }
+
+        function returnToPreviousView() {
+            document.getElementById('callDetailView').style.display = 'none';
+            if (currentView === 'allCalls') {
+                document.getElementById('allCallsView').style.display = 'block';
+            } else if (currentView === 'ccr') {
+                document.getElementById('ccrView').style.display = 'block';
+            }
+        }
+
+        function returnToCCRView() {
+            document.getElementById('comparisonView').style.display = 'none';
+            document.getElementById('ccrView').style.display = 'block';
+        }
+
+        // SUMMARY: Load CCR list for dropdown
+        // Fetches all unique call center rep IDs and populates the select dropdown
+        async function loadCCRList() {
+            try {
+                const response = await fetch('/api/ccrs');
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.detail || 'Failed to load CCRs');
+                }
+                
+                const select = document.getElementById('ccrSelect');
+                select.innerHTML = '<option value="">-- Select a CCR --</option>';
+                
+                data.ccr_ids.forEach(ccrId => {
+                    const option = document.createElement('option');
+                    option.value = ccrId;
+                    option.textContent = ccrId;
+                    select.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Error loading CCRs:', error);
+                const select = document.getElementById('ccrSelect');
+                select.innerHTML = '<option value="">Error loading CCRs</option>';
+            }
+        }
+
+        // SUMMARY: Load CCR aggregate stats and calls
+        // Fetches performance statistics and all calls for the selected CCR
+        async function loadCCRData() {
+            const ccrId = document.getElementById('ccrSelect').value;
+            const statsContainer = document.getElementById('ccrStatsContainer');
+            const callsContainer = document.getElementById('ccrCallsContainer');
+            const comparisonControls = document.getElementById('comparisonControls');
+            
+            // Reset selection when changing CCR
+            selectedCallIds.clear();
+            updateComparisonButton();
+            
+            if (!ccrId) {
+                statsContainer.innerHTML = '';
+                callsContainer.innerHTML = '';
+                comparisonControls.style.display = 'none';
+                return;
+            }
+            
+            currentCCRId = ccrId;
+            
+            statsContainer.innerHTML = '<div class="loading">Loading CCR statistics...</div>';
+            callsContainer.innerHTML = '';
+            
+            try {
+                // Load aggregate stats
+                const statsResponse = await fetch(`/api/ccrs/${ccrId}/stats`);
+                const stats = await statsResponse.json();
+                
+                if (!statsResponse.ok) {
+                    throw new Error(stats.detail || 'Failed to load CCR stats');
+                }
+                
+                // Display stats
+                statsContainer.innerHTML = `
+                    <div class="ccr-stats-grid">
+                        <div class="ccr-stat-card">
+                            <div class="ccr-stat-label">Total Calls</div>
+                            <div class="ccr-stat-value">${stats.total_calls}</div>
+                        </div>
+                        <div class="ccr-stat-card highlight">
+                            <div class="ccr-stat-label">Average Score</div>
+                            <div class="ccr-stat-value">${stats.avg_score}/60</div>
+                        </div>
+                        <div class="ccr-stat-card">
+                            <div class="ccr-stat-label">Min Score</div>
+                            <div class="ccr-stat-value">${stats.min_score}/60</div>
+                        </div>
+                        <div class="ccr-stat-card">
+                            <div class="ccr-stat-label">Max Score</div>
+                            <div class="ccr-stat-value">${stats.max_score}/60</div>
+                        </div>
+                    </div>
+                `;
+                
+                // Load calls for this CCR
+                callsContainer.innerHTML = '<div class="loading">Loading calls...</div>';
+                
+                const callsResponse = await fetch(`/api/calls?call_center_rep_id=${ccrId}`);
+                const callsData = await callsResponse.json();
+                
+                if (!callsResponse.ok) {
+                    throw new Error(callsData.detail || 'Failed to load calls');
+                }
+                
+                if (callsData.calls.length === 0) {
+                    callsContainer.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📭</div>
+                            <h3>No calls found</h3>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                // Build calls table with selection checkboxes
+                comparisonControls.style.display = 'block';
+                
+                let tableHTML = `
+                    <h3 class="section-title">All Calls (${callsData.count}) - Select up to 4 to compare</h3>
+                    <table class="calls-table">
+                        <thead>
+                            <tr>
+                                <th class="checkbox-cell">
+                                    <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll()">
+                                </th>
+                                <th>Call ID</th>
+                                <th>Member ID</th>
+                                <th>Call Date</th>
+                                <th>Total Score</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                callsData.calls.forEach(call => {
+                    const scoreClass = getScoreClass(call.total_score);
+                    const formattedDate = formatDate(call.call_date);
+                    const overrideBadge = call.has_human_override ? '<span class="human-override-badge">✏️ REVIEWED</span>' : '';
+                    const isChecked = selectedCallIds.has(call.call_id) ? 'checked' : '';
+                    
+                    tableHTML += `
+                        <tr>
+                            <td class="checkbox-cell">
+                                <input type="checkbox" 
+                                       class="call-checkbox" 
+                                       value="${call.call_id}" 
+                                       ${isChecked}
+                                       onchange="toggleCallSelection('${call.call_id}')">
+                            </td>
+                            <td onclick="viewCall('${call.call_id}')"><strong>${call.call_id}</strong>${overrideBadge}</td>
+                            <td onclick="viewCall('${call.call_id}')">${call.member_id}</td>
+                            <td onclick="viewCall('${call.call_id}')">${formattedDate}</td>
+                            <td onclick="viewCall('${call.call_id}')"><span class="score-badge ${scoreClass}">${call.total_score}/60</span></td>
+                        </tr>
+                    `;
+                });
+                
+                tableHTML += `
+                        </tbody>
+                    </table>
+                `;
+                
+                callsContainer.innerHTML = tableHTML;
+                
+            } catch (error) {
+                statsContainer.innerHTML = `
+                    <div class="error">
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+                callsContainer.innerHTML = '';
+            }
+        }
+
+        // SUMMARY: Load and display all calls with filters
+        // Fetches calls from API with current filter parameters and displays them in a table
+        async function loadCalls() {
+            const container = document.getElementById('callsTableContainer');
+            const countElement = document.getElementById('callCount');
+            
+            container.innerHTML = '<div class="loading">Loading calls...</div>';
+            
+            try {
+                // Build query string
+                const params = new URLSearchParams();
+                if (currentFilters.member_id) params.append('member_id', currentFilters.member_id);
+                if (currentFilters.min_score) params.append('min_score', currentFilters.min_score);
+                if (currentFilters.start_date) params.append('start_date', currentFilters.start_date);
+                if (currentFilters.end_date) params.append('end_date', currentFilters.end_date);
+                if (currentFilters.call_center_rep_id) params.append('call_center_rep_id', currentFilters.call_center_rep_id);
+                
+                const response = await fetch(`/api/calls?${params}`);
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.detail || 'Failed to load calls');
+                }
+                
+                countElement.textContent = `${data.count} Call${data.count !== 1 ? 's' : ''}`;
+                
+                if (data.calls.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📭</div>
+                            <h3>No calls found</h3>
+                            <p>Try adjusting your filters</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                // Build table
+                let tableHTML = `
+                    <table class="calls-table">
+                        <thead>
+                            <tr>
+                                <th>Call ID</th>
+                                <th>Member ID</th>
+                                <th>Call Date</th>
+                                <th>CCR ID</th>
+                                <th>Total Score</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+                
+                data.calls.forEach(call => {
+                    const scoreClass = getScoreClass(call.total_score);
+                    const formattedDate = formatDate(call.call_date);
+                    const ccrId = call.call_center_rep_id || 'N/A';
+                    const overrideBadge = call.has_human_override ? '<span class="human-override-badge">✏️ REVIEWED</span>' : '';
+                    
+                    tableHTML += `
+                        <tr onclick="viewCall('${call.call_id}')">
+                            <td><strong>${call.call_id}</strong>${overrideBadge}</td>
+                            <td>${call.member_id}</td>
+                            <td>${formattedDate}</td>
+                            <td>${ccrId}</td>
+                            <td><span class="score-badge ${scoreClass}">${call.total_score}/60</span></td>
+                        </tr>
+                    `;
+                });
+                
+                tableHTML += `
+                        </tbody>
+                    </table>
+                `;
+                
+                container.innerHTML = tableHTML;
+                
+            } catch (error) {
+                container.innerHTML = `
+                    <div class="error">
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // SUMMARY: View call details
+        // Fetches and displays full call information including transcript and scorecard
+        async function viewCall(callId) {
+            const detailView = document.getElementById('callDetailView');
+            const allCallsView = document.getElementById('allCallsView');
+            const ccrView = document.getElementById('ccrView');
+            const contentDiv = document.getElementById('callDetailContent');
+            
+            contentDiv.innerHTML = '<div class="loading">Loading call details...</div>';
+            allCallsView.style.display = 'none';
+            ccrView.style.display = 'none';
+            detailView.style.display = 'block';
+            
+            try {
+                const response = await fetch(`/api/calls/${callId}`);
+                const call = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(call.detail || 'Failed to load call details');
+                }
+                
+                // Store current call data for editing
+                currentCallData = call;
+                
+                const scoreClass = getScoreClass(call.total_score);
+                const formattedDate = formatDate(call.call_date);
+                
+                // Format the transcript as a conversation
+                const formattedTranscript = formatTranscriptAsConversation(call.transcript);
+                
+                // Check if there's a human evaluation
+                const hasOverride = call.has_human_override || false;
+                const humanEval = call.human_evaluation || null;
+                
+                let detailHTML = `
+                    <div class="call-header">
+                        <h2>Call Details ${hasOverride ? '<span class="human-override-badge">✏️ REVIEWED</span>' : ''}</h2>
+                        <div class="call-metadata">
+                            <div class="metadata-item">
+                                <span class="metadata-label">Call ID</span>
+                                <span class="metadata-value">${call.call_id}</span>
+                            </div>
+                            <div class="metadata-item">
+                                <span class="metadata-label">Member ID</span>
+                                <span class="metadata-value">${call.member_id}</span>
+                            </div>
+                            <div class="metadata-item">
+                                <span class="metadata-label">Call Date</span>
+                                <span class="metadata-value">${formattedDate}</span>
+                            </div>
+                            <div class="metadata-item">
+                                <span class="metadata-label">CCR ID</span>
+                                <span class="metadata-value">${call.call_center_rep_id || 'N/A'}</span>
+                            </div>
+                        </div>
+                    </div>`;
+                
+                // Show human evaluation metadata if exists
+                if (hasOverride && humanEval) {
+                    detailHTML += `
+                        <div class="evaluation-metadata">
+                            <h4>👤 Human Evaluation</h4>
+                            <p><strong>Reviewed by:</strong> ${humanEval.evaluator_name || 'N/A'}</p>
+                            <p><strong>Review Date:</strong> ${formatDate(humanEval.evaluation_date)}</p>
+                            ${humanEval.feedback_text ? `
+                                <p><strong>Feedback:</strong></p>
+                                <div class="feedback-box">${escapeHtml(humanEval.feedback_text)}</div>
+                            ` : ''}
+                        </div>
+                    `;
+                }
+                
+                detailHTML += `
+                    <div class="total-score-section">
+                        <h3>Total Quality Score ${hasOverride ? '(Human Reviewed)' : '(AI Generated)'}</h3>
+                        <div class="total-score-value">${call.total_score}/60</div>
+                        <button class="edit-evaluation-btn" onclick="openEvaluationModal()">
+                            ${hasOverride ? '✏️ Edit Evaluation' : '✏️ Override & Review'}
+                        </button>
+                    </div>`;
+                
+                // Display transcript summary if available
+                if (call.transcript_summary) {
+                    detailHTML += `
+                        <div class="section">
+                            <h3 class="section-title">📋 Call Summary</h3>
+                            <div class="call-header" style="margin-bottom: 0;">
+                                <p style="line-height: 1.8; color: #333; font-size: 1rem;">${escapeHtml(call.transcript_summary)}</p>
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                detailHTML += `
+                    <div class="section">
+                        <h3 class="section-title">💬 Call Transcript</h3>
+                        <div class="transcript-box">
+                            <div class="conversation">
+                                ${formattedTranscript}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="section">
+                        <h3 class="section-title">📊 Quality Scorecard</h3>
+                        <div class="scorecard">
+                `;
+                
+                // Criteria 1: Technical Aspects
+                if (call.scorecard.criteria_1) {
+                    const technical = call.scorecard.criteria_1.technical_aspects;
+                    detailHTML += `
+                        <div class="criteria-section">
+                            <div class="criteria-header" onclick="toggleCriteria(this)">
+                                <span>Criteria 1: Technical Aspects</span>
+                                <span class="criteria-toggle">−</span>
+                            </div>
+                            <div class="criteria-content">
+                                <div class="score-item">
+                                    <span class="score-name">Recording Disclosure</span>
+                                    <span class="score-value ${getScoreClass(technical.recording_disclosure.score * 6)}">${technical.recording_disclosure.score}/10</span>
+                                </div>
+                                <div class="score-item">
+                                    <span class="score-name">Member Authentication</span>
+                                    <span class="score-value ${getScoreClass(technical.member_authentication.score * 6)}">${technical.member_authentication.score}/10</span>
+                                </div>
+                                <div class="score-item">
+                                    <span class="score-name">Call Closing</span>
+                                    <span class="score-value ${getScoreClass(technical.call_closing.score * 6)}">${technical.call_closing.score}/10</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                // Criteria 2: Quality of Service
+                if (call.scorecard.criteria_2) {
+                    const quality = call.scorecard.criteria_2.quality_of_service;
+                    detailHTML += `
+                        <div class="criteria-section">
+                            <div class="criteria-header" onclick="toggleCriteria(this)">
+                                <span>Criteria 2: Quality of Service</span>
+                                <span class="criteria-toggle">−</span>
+                            </div>
+                            <div class="criteria-content">
+                                <div class="score-item">
+                                    <span class="score-name">Professionalism</span>
+                                    <span class="score-value ${getScoreClass(quality.professionalism.score * 6)}">${quality.professionalism.score}/10</span>
+                                </div>
+                                <div class="score-item">
+                                    <span class="score-name">Program Information</span>
+                                    <span class="score-value ${getScoreClass(quality.program_information.score * 6)}">${quality.program_information.score}/10</span>
+                                </div>
+                                <div class="score-item">
+                                    <span class="score-name">Demeanor</span>
+                                    <span class="score-value ${getScoreClass(quality.demeanor.score * 6)}">${quality.demeanor.score}/10</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+                
+                detailHTML += `
+                        </div>
+                    </div>
+                `;
+                
+                contentDiv.innerHTML = detailHTML;
+                
+            } catch (error) {
+                contentDiv.innerHTML = `
+                    <div class="error">
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // SUMMARY: Apply filters to All Calls View
+        // Collects filter values from form inputs and reloads the calls list
+        function applyFilters() {
+            currentFilters = {
+                member_id: document.getElementById('memberIdFilter').value,
+                min_score: document.getElementById('minScoreFilter').value,
+                start_date: document.getElementById('startDateFilter').value,
+                end_date: document.getElementById('endDateFilter').value,
+                call_center_rep_id: document.getElementById('ccrFilter').value
+            };
+            
+            // Remove empty values
+            Object.keys(currentFilters).forEach(key => {
+                if (!currentFilters[key]) delete currentFilters[key];
+            });
+            
+            loadCalls();
+        }
+
+        // SUMMARY: Clear all filters
+        // Resets all filter inputs and reloads the full calls list
+        function clearFilters() {
+            document.getElementById('memberIdFilter').value = '';
+            document.getElementById('minScoreFilter').value = '';
+            document.getElementById('startDateFilter').value = '';
+            document.getElementById('endDateFilter').value = '';
+            document.getElementById('ccrFilter').value = '';
+            currentFilters = {};
+            loadCalls();
+        }
+
+        function toggleCriteria(header) {
+            const content = header.nextElementSibling;
+            const toggle = header.querySelector('.criteria-toggle');
+            
+            if (content.classList.contains('collapsed')) {
+                content.classList.remove('collapsed');
+                toggle.textContent = '−';
+            } else {
+                content.classList.add('collapsed');
+                toggle.textContent = '+';
+            }
+        }
+
+        function getScoreClass(score) {
+            // For total score out of 60
+            const percentage = (score / 60) * 100;
+            if (percentage >= 70) return 'score-high';
+            if (percentage >= 50) return 'score-medium';
+            return 'score-low';
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            return date.toLocaleString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+
+        /**
+         * Format transcript as an iMessage-style conversation
+         * Parses bracketed format: [Rep: message] [Customer: message]
+         */
+        function formatTranscriptAsConversation(transcript) {
+            if (!transcript) return '<p>No transcript available</p>';
+            
+            let messages = [];
+            
+            // Parse bracketed format: [Rep: ...] [Customer: ...]
+            // Match all bracketed messages with speaker labels
+            const bracketPattern = /\[(Rep|Customer|Agent|Representative|Member|Caller|CSR):\s*([^\]]+)\]/gi;
+            const matches = [...transcript.matchAll(bracketPattern)];
+            
+            if (matches.length > 0) {
+                // Found bracketed format - use it
+                matches.forEach(match => {
+                    const speaker = match[1].toLowerCase();
+                    const text = match[2].trim();
+                    
+                    // Determine speaker type (agent vs customer)
+                    const speakerType = (speaker === 'agent' || speaker === 'representative' || speaker === 'rep' || speaker === 'csr') 
+                        ? 'agent' 
+                        : 'customer';
+                    
+                    if (text) {
+                        messages.push({
+                            speaker: speakerType,
+                            text: text
+                        });
+                    }
+                });
+            } else {
+                // Fallback: Try line-based parsing for non-bracketed format
+                const lines = transcript.split('\n').filter(line => line.trim());
+                let currentSpeaker = null;
+                let currentMessage = '';
+                
+                lines.forEach(line => {
+                    line = line.trim();
+                    
+                    // Try to detect speaker changes (common patterns)
+                    const speakerMatch = line.match(/^(Agent|Customer|Representative|Member|Caller|Rep|CSR)[\s:]/i);
+                    
+                    if (speakerMatch) {
+                        // Save previous message if exists
+                        if (currentMessage && currentSpeaker) {
+                            messages.push({
+                                speaker: currentSpeaker,
+                                text: currentMessage.trim()
+                            });
+                        }
+                        
+                        // Determine speaker type
+                        const speaker = speakerMatch[1].toLowerCase();
+                        currentSpeaker = (speaker === 'agent' || speaker === 'representative' || speaker === 'rep' || speaker === 'csr') 
+                            ? 'agent' 
+                            : 'customer';
+                        
+                        // Remove speaker label from line
+                        currentMessage = line.replace(/^(Agent|Customer|Representative|Member|Caller|Rep|CSR)[\s:]+/i, '');
+                    } else if (currentSpeaker) {
+                        // Continue current speaker's message
+                        currentMessage += ' ' + line;
+                    } else {
+                        // No speaker identified yet, start with agent
+                        if (messages.length === 0) {
+                            currentSpeaker = 'agent';
+                            currentMessage = line;
+                        }
+                    }
+                });
+                
+                // Add final message
+                if (currentMessage && currentSpeaker) {
+                    messages.push({
+                        speaker: currentSpeaker,
+                        text: currentMessage.trim()
+                    });
+                }
+            }
+            
+            // If still no messages, use simple alternating split
+            if (messages.length === 0) {
+                const sentences = transcript.match(/[^.!?]+[.!?]+/g) || [transcript];
+                sentences.forEach((sentence, index) => {
+                    messages.push({
+                        speaker: index % 2 === 0 ? 'agent' : 'customer',
+                        text: sentence.trim()
+                    });
+                });
+            }
+            
+            // Build HTML for messages
+            let html = '';
+            messages.forEach(msg => {
+                if (msg.text) {
+                    const speakerLabel = msg.speaker === 'agent' ? 'Agent' : 'Customer';
+                    html += `
+                        <div class="message ${msg.speaker}">
+                            <div class="message-header">${speakerLabel}</div>
+                            <div class="message-bubble">${escapeHtml(msg.text)}</div>
+                        </div>
+                    `;
+                }
+            });
+            
+            return html || '<p>No transcript available</p>';
+        }
+
+        /**
+         * Escape HTML to prevent XSS
+         */
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // SUMMARY: Human Evaluation Modal Functions
+        // Functions to handle opening, closing, saving, and deleting human evaluations
+
+        function openEvaluationModal() {
+            if (!currentCallData) return;
+            
+            const modal = document.getElementById('evaluationModal');
+            const deleteBtn = document.getElementById('deleteBtn');
+            
+            // Check if there's an existing human evaluation
+            const humanEval = currentCallData.human_evaluation;
+            
+            if (humanEval) {
+                // Populate form with existing evaluation
+                document.getElementById('evaluatorName').value = humanEval.evaluator_name || '';
+                document.getElementById('feedbackText').value = humanEval.feedback_text || '';
+                
+                // Populate scores from override
+                const overrides = humanEval.scorecard_overrides || {};
+                if (overrides.criteria_1 && overrides.criteria_1.technical_aspects) {
+                    const tech = overrides.criteria_1.technical_aspects;
+                    document.getElementById('score_recording_disclosure').value = tech.recording_disclosure?.score || 0;
+                    document.getElementById('score_member_authentication').value = tech.member_authentication?.score || 0;
+                    document.getElementById('score_call_closing').value = tech.call_closing?.score || 0;
+                }
+                if (overrides.criteria_2 && overrides.criteria_2.quality_of_service) {
+                    const qual = overrides.criteria_2.quality_of_service;
+                    document.getElementById('score_professionalism').value = qual.professionalism?.score || 0;
+                    document.getElementById('score_program_information').value = qual.program_information?.score || 0;
+                    document.getElementById('score_demeanor').value = qual.demeanor?.score || 0;
+                }
+                
+                deleteBtn.style.display = 'block';
+            } else {
+                // Populate form with AI scores as starting point
+                const scorecard = currentCallData.scorecard || {};
+                
+                document.getElementById('evaluatorName').value = '';
+                document.getElementById('feedbackText').value = '';
+                
+                if (scorecard.criteria_1 && scorecard.criteria_1.technical_aspects) {
+                    const tech = scorecard.criteria_1.technical_aspects;
+                    document.getElementById('score_recording_disclosure').value = tech.recording_disclosure?.score || 0;
+                    document.getElementById('score_member_authentication').value = tech.member_authentication?.score || 0;
+                    document.getElementById('score_call_closing').value = tech.call_closing?.score || 0;
+                }
+                if (scorecard.criteria_2 && scorecard.criteria_2.quality_of_service) {
+                    const qual = scorecard.criteria_2.quality_of_service;
+                    document.getElementById('score_professionalism').value = qual.professionalism?.score || 0;
+                    document.getElementById('score_program_information').value = qual.program_information?.score || 0;
+                    document.getElementById('score_demeanor').value = qual.demeanor?.score || 0;
+                }
+                
+                deleteBtn.style.display = 'none';
+            }
+            
+            calculateTotalScore();
+            modal.classList.add('active');
+        }
+
+        function closeEvaluationModal() {
+            const modal = document.getElementById('evaluationModal');
+            modal.classList.remove('active');
+        }
+
+        function calculateTotalScore() {
+            const scores = [
+                parseInt(document.getElementById('score_recording_disclosure').value) || 0,
+                parseInt(document.getElementById('score_member_authentication').value) || 0,
+                parseInt(document.getElementById('score_call_closing').value) || 0,
+                parseInt(document.getElementById('score_professionalism').value) || 0,
+                parseInt(document.getElementById('score_program_information').value) || 0,
+                parseInt(document.getElementById('score_demeanor').value) || 0
+            ];
+            
+            const total = scores.reduce((a, b) => a + b, 0);
+            document.getElementById('totalScore').value = total;
+        }
+
+        async function saveEvaluation(event) {
+            event.preventDefault();
+            
+            if (!currentCallData) return;
+            
+            const evaluatorName = document.getElementById('evaluatorName').value;
+            const feedbackText = document.getElementById('feedbackText').value;
+            
+            const scorecardOverrides = {
+                criteria_1: {
+                    technical_aspects: {
+                        recording_disclosure: { score: parseInt(document.getElementById('score_recording_disclosure').value) },
+                        member_authentication: { score: parseInt(document.getElementById('score_member_authentication').value) },
+                        call_closing: { score: parseInt(document.getElementById('score_call_closing').value) }
+                    }
+                },
+                criteria_2: {
+                    quality_of_service: {
+                        professionalism: { score: parseInt(document.getElementById('score_professionalism').value) },
+                        program_information: { score: parseInt(document.getElementById('score_program_information').value) },
+                        demeanor: { score: parseInt(document.getElementById('score_demeanor').value) }
+                    }
+                }
+            };
+            
+            const totalScore = parseInt(document.getElementById('totalScore').value);
+            
+            try {
+                const response = await fetch(`/api/evaluations/${currentCallData.call_id}`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        evaluator_name: evaluatorName,
+                        scorecard_overrides: scorecardOverrides,
+                        total_score_override: totalScore,
+                        feedback_text: feedbackText
+                    })
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to save evaluation');
+                }
+                
+                // Close modal and reload call details
+                closeEvaluationModal();
+                viewCall(currentCallData.call_id);
+                
+                // Show success message
+                alert('Evaluation saved successfully!');
+                
+            } catch (error) {
+                alert('Error saving evaluation: ' + error.message);
+            }
+        }
+
+        async function deleteEvaluation() {
+            if (!currentCallData) return;
+            
+            if (!confirm('Are you sure you want to delete this evaluation and revert to AI scores?')) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/evaluations/${currentCallData.call_id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to delete evaluation');
+                }
+                
+                // Close modal and reload call details
+                closeEvaluationModal();
+                viewCall(currentCallData.call_id);
+                
+                // Show success message
+                alert('Evaluation deleted successfully!');
+                
+            } catch (error) {
+                alert('Error deleting evaluation: ' + error.message);
+            }
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('evaluationModal');
+            if (event.target === modal) {
+                closeEvaluationModal();
+            }
+        }
+
+        // SUMMARY: Agent Assistant Functions
+        // Handle AI agent sidebar and chat functionality
+
+        let agentMessages = [];
+        let isAgentPanelOpen = false;
+
+        function toggleAgentPanel() {
+            const panel = document.getElementById('agentPanel');
+            const mainContent = document.getElementById('mainContent');
+            const agentBtn = document.getElementById('agentBtn');
+            
+            isAgentPanelOpen = !isAgentPanelOpen;
+            
+            if (isAgentPanelOpen) {
+                panel.classList.add('open');
+                mainContent.classList.add('split');
+                agentBtn.classList.add('active');
+                // Focus on input
+                setTimeout(() => {
+                    document.getElementById('agentInput').focus();
+                }, 300);
+            } else {
+                panel.classList.remove('open');
+                mainContent.classList.remove('split');
+                agentBtn.classList.remove('active');
+            }
+        }
+
+        async function sendAgentMessage(event) {
+            event.preventDefault();
+            
+            const input = document.getElementById('agentInput');
+            const sendBtn = document.getElementById('agentSendBtn');
+            const chatContainer = document.getElementById('agentChatContainer');
+            const message = input.value.trim();
+            
+            if (!message) return;
+            
+            // Remove welcome message if it exists
+            const welcomeMsg = chatContainer.querySelector('.agent-welcome');
+            if (welcomeMsg) {
+                welcomeMsg.remove();
+            }
+            
+            // Add user message to UI
+            addAgentMessage('user', message);
+            agentMessages.push({ role: 'user', content: message });
+            
+            // Clear input and disable send button
+            input.value = '';
+            sendBtn.disabled = true;
+            
+            // Add typing indicator
+            const typingDiv = document.createElement('div');
+            typingDiv.className = 'agent-message assistant';
+            typingDiv.id = 'typing-indicator';
+            typingDiv.innerHTML = `
+                <div class="agent-message-bubble">
+                    <div class="agent-typing">
+                        <div class="agent-typing-dot"></div>
+                        <div class="agent-typing-dot"></div>
+                        <div class="agent-typing-dot"></div>
+                    </div>
+                </div>
+            `;
+            chatContainer.appendChild(typingDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            
+            try {
+                // Call agent endpoint
+                const response = await fetch('/api/agent/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        messages: agentMessages
+                    })
+                });
+                
+                // Remove typing indicator
+                typingDiv.remove();
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to get response from agent');
+                }
+                
+                const data = await response.json();
+                
+                // Log the full response for debugging
+                console.log('Agent response:', data);
+                console.log('Agent response type:', typeof data);
+                console.log('Agent response keys:', Object.keys(data));
+                
+                // Extract assistant response - recursively search for text content
+                let assistantMessage = '';
+                
+                // Helper function to recursively extract text content
+                function extractText(obj, depth = 0) {
+                    if (depth > 5) return null; // Prevent infinite recursion
+                    
+                    if (typeof obj === 'string') {
+                        return obj;
+                    }
+                    
+                    if (!obj || typeof obj !== 'object') {
+                        return null;
+                    }
+                    
+                    // Common field names for text content
+                    const textFields = ['content', 'text', 'message', 'response', 'answer', 'output'];
+                    for (const field of textFields) {
+                        if (obj[field]) {
+                            const extracted = extractText(obj[field], depth + 1);
+                            if (extracted) return extracted;
+                        }
+                    }
+                    
+                    // Check if it's an array
+                    if (Array.isArray(obj) && obj.length > 0) {
+                        // Try to get the last item (usually the latest message)
+                        const lastItem = obj[obj.length - 1];
+                        const extracted = extractText(lastItem, depth + 1);
+                        if (extracted) return extracted;
+                    }
+                    
+                    return null;
+                }
+                
+                assistantMessage = extractText(data);
+                
+                // Fallback to pretty JSON if we couldn't extract text
+                if (!assistantMessage) {
+                    console.error('Could not extract text from response, showing full object:', data);
+                    assistantMessage = 'Response received but could not extract text. Full response:\n\n```json\n' + 
+                                     JSON.stringify(data, null, 2) + 
+                                     '\n```';
+                }
+                
+                console.log('Extracted message:', assistantMessage);
+                
+                // Add assistant response to UI and messages
+                addAgentMessage('assistant', assistantMessage);
+                agentMessages.push({ role: 'assistant', content: assistantMessage });
+                
+            } catch (error) {
+                // Remove typing indicator
+                const typing = document.getElementById('typing-indicator');
+                if (typing) typing.remove();
+                
+                // Show error message
+                addAgentMessage('assistant', `Sorry, I encountered an error: ${error.message}`);
+            } finally {
+                // Re-enable send button
+                sendBtn.disabled = false;
+                input.focus();
+            }
+        }
+
+        function addAgentMessage(role, content) {
+            const chatContainer = document.getElementById('agentChatContainer');
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `agent-message ${role}`;
+            
+            const bubbleDiv = document.createElement('div');
+            bubbleDiv.className = 'agent-message-bubble';
+            
+            // For assistant messages, parse markdown and render as HTML
+            if (role === 'assistant' && typeof marked !== 'undefined') {
+                try {
+                    bubbleDiv.innerHTML = marked.parse(content);
+                } catch (e) {
+                    console.error('Error parsing markdown:', e);
+                    bubbleDiv.textContent = content;
+                }
+            } else {
+                // For user messages, use plain text
+                bubbleDiv.textContent = content;
+            }
+            
+            messageDiv.appendChild(bubbleDiv);
+            chatContainer.appendChild(messageDiv);
+            
+            // Scroll to bottom
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // Clear chat history when closing panel (optional)
+        document.getElementById('agentPanel').addEventListener('transitionend', function() {
+            if (!isAgentPanelOpen) {
+                // Optional: clear chat history when closing
+                // agentMessages = [];
+                // const chatContainer = document.getElementById('agentChatContainer');
+                // chatContainer.innerHTML = `
+                //     <div class="agent-welcome">
+                //         <div class="agent-welcome-icon">👋</div>
+                //         <h4>Hello! I'm your AI Assistant</h4>
+                //         <p>Ask me anything about call center analytics, quality scores, or specific calls.</p>
+                //     </div>
+                // `;
+            }
+        });
+
+        // SUMMARY: Call Selection and Comparison Functions
+        // Handle selecting calls for side-by-side comparison
+
+        function toggleCallSelection(callId) {
+            if (selectedCallIds.has(callId)) {
+                selectedCallIds.delete(callId);
+            } else {
+                if (selectedCallIds.size >= 4) {
+                    alert('You can only compare up to 4 calls at a time.');
+                    // Uncheck the checkbox
+                    const checkbox = document.querySelector(`input[value="${callId}"]`);
+                    if (checkbox) checkbox.checked = false;
+                    return;
+                }
+                selectedCallIds.add(callId);
+            }
+            updateComparisonButton();
+        }
+
+        function toggleSelectAll() {
+            const selectAllCheckbox = document.getElementById('selectAllCheckbox');
+            const checkboxes = document.querySelectorAll('.call-checkbox');
+            
+            if (selectAllCheckbox.checked) {
+                // Select up to 4 calls
+                selectedCallIds.clear();
+                let count = 0;
+                checkboxes.forEach(cb => {
+                    if (count < 4) {
+                        cb.checked = true;
+                        selectedCallIds.add(cb.value);
+                        count++;
+                    } else {
+                        cb.checked = false;
+                    }
+                });
+            } else {
+                // Deselect all
+                selectedCallIds.clear();
+                checkboxes.forEach(cb => cb.checked = false);
+            }
+            
+            updateComparisonButton();
+        }
+
+        function updateComparisonButton() {
+            const countDisplay = document.getElementById('selectedCount');
+            const compareBtn = document.getElementById('compareBtn');
+            
+            const count = selectedCallIds.size;
+            countDisplay.textContent = `${count} call${count !== 1 ? 's' : ''} selected`;
+            
+            compareBtn.disabled = count < 2;
+        }
+
+        // SUMMARY: Show side-by-side comparison
+        // Fetches full details for selected calls and displays them in a comparison grid
+        async function showComparison() {
+            if (selectedCallIds.size < 2) {
+                alert('Please select at least 2 calls to compare.');
+                return;
+            }
+            
+            const comparisonView = document.getElementById('comparisonView');
+            const ccrView = document.getElementById('ccrView');
+            const contentDiv = document.getElementById('comparisonContent');
+            
+            ccrView.style.display = 'none';
+            comparisonView.style.display = 'block';
+            contentDiv.innerHTML = '<div class="loading">Loading comparison data...</div>';
+            
+            try {
+                // Fetch all selected calls
+                const callPromises = Array.from(selectedCallIds).map(callId => 
+                    fetch(`/api/calls/${callId}`).then(r => r.json())
+                );
+                
+                const calls = await Promise.all(callPromises);
+                
+                // Build comparison grid
+                let html = '<div class="comparison-grid">';
+                
+                calls.forEach(call => {
+                    const scoreClass = getScoreClass(call.total_score);
+                    const formattedDate = formatDate(call.call_date);
+                    const overrideBadge = call.has_human_override ? '<span class="human-override-badge">✏️ REVIEWED</span>' : '';
+                    
+                    // Get scores
+                    const scorecard = call.scorecard || {};
+                    const tech = scorecard.criteria_1?.technical_aspects || {};
+                    const qual = scorecard.criteria_2?.quality_of_service || {};
+                    
+                    html += `
+                        <div class="comparison-card">
+                            <div class="comparison-card-header">
+                                <h3>${call.call_id}${overrideBadge}</h3>
+                                <div class="date">${formattedDate}</div>
+                            </div>
+                            <div class="comparison-card-body">
+                                <div class="comparison-score-display">
+                                    <div class="label">Total Score</div>
+                                    <div class="value ${scoreClass}">${call.total_score}/60</div>
+                                </div>
+                                
+                                <div class="comparison-criteria">
+                                    <div class="comparison-criteria-title">Technical Aspects</div>
+                                    <div class="comparison-score-row">
+                                        <span class="name">Recording Disclosure</span>
+                                        <span class="score">${tech.recording_disclosure?.score || 0}/10</span>
+                                    </div>
+                                    <div class="comparison-score-row">
+                                        <span class="name">Member Authentication</span>
+                                        <span class="score">${tech.member_authentication?.score || 0}/10</span>
+                                    </div>
+                                    <div class="comparison-score-row">
+                                        <span class="name">Call Closing</span>
+                                        <span class="score">${tech.call_closing?.score || 0}/10</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="comparison-criteria">
+                                    <div class="comparison-criteria-title">Quality of Service</div>
+                                    <div class="comparison-score-row">
+                                        <span class="name">Professionalism</span>
+                                        <span class="score">${qual.professionalism?.score || 0}/10</span>
+                                    </div>
+                                    <div class="comparison-score-row">
+                                        <span class="name">Program Information</span>
+                                        <span class="score">${qual.program_information?.score || 0}/10</span>
+                                    </div>
+                                    <div class="comparison-score-row">
+                                        <span class="name">Demeanor</span>
+                                        <span class="score">${qual.demeanor?.score || 0}/10</span>
+                                    </div>
+                                </div>
+                    `;
+                    
+                    // Add transcript summary if available
+                    if (call.transcript_summary) {
+                        html += `
+                                <div style="margin-top: 20px; flex: 1;">
+                                    <div class="comparison-transcript-title">Call Summary</div>
+                                    <div class="comparison-transcript">
+                                        ${escapeHtml(call.transcript_summary)}
+                                    </div>
+                                </div>
+                        `;
+                    }
+                    
+                    html += `
+                                <div class="comparison-card-footer">
+                                    <button class="btn-primary" style="width: 100%;" onclick="viewCall('${call.call_id}')">
+                                        View Full Details
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+                
+                // Add insights section
+                html += generateComparisonInsights(calls);
+                
+                contentDiv.innerHTML = html;
+                
+            } catch (error) {
+                contentDiv.innerHTML = `
+                    <div class="error">
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        // SUMMARY: Generate insights from comparison
+        // Analyzes the compared calls and provides insights on trends and patterns
+        function generateComparisonInsights(calls) {
+            const scores = calls.map(c => c.total_score);
+            const avgScore = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1);
+            const minScore = Math.min(...scores);
+            const maxScore = Math.max(...scores);
+            const scoreRange = maxScore - minScore;
+            
+            // Find which criteria have the most variation
+            const criteria = [
+                { name: 'Recording Disclosure', path: c => c.scorecard?.criteria_1?.technical_aspects?.recording_disclosure?.score },
+                { name: 'Member Authentication', path: c => c.scorecard?.criteria_1?.technical_aspects?.member_authentication?.score },
+                { name: 'Call Closing', path: c => c.scorecard?.criteria_1?.technical_aspects?.call_closing?.score },
+                { name: 'Professionalism', path: c => c.scorecard?.criteria_2?.quality_of_service?.professionalism?.score },
+                { name: 'Program Information', path: c => c.scorecard?.criteria_2?.quality_of_service?.program_information?.score },
+                { name: 'Demeanor', path: c => c.scorecard?.criteria_2?.quality_of_service?.demeanor?.score }
+            ];
+            
+            let insights = '<div class="section" style="margin-top: 30px;">';
+            insights += '<h3 class="section-title">📈 Insights & Trends</h3>';
+            insights += '<div class="ccr-stats-grid">';
+            insights += `
+                <div class="ccr-stat-card">
+                    <div class="ccr-stat-label">Average Score</div>
+                    <div class="ccr-stat-value">${avgScore}/60</div>
+                </div>
+                <div class="ccr-stat-card">
+                    <div class="ccr-stat-label">Score Range</div>
+                    <div class="ccr-stat-value">${scoreRange}</div>
+                </div>
+                <div class="ccr-stat-card">
+                    <div class="ccr-stat-label">Lowest Score</div>
+                    <div class="ccr-stat-value">${minScore}/60</div>
+                </div>
+                <div class="ccr-stat-card">
+                    <div class="ccr-stat-label">Highest Score</div>
+                    <div class="ccr-stat-value">${maxScore}/60</div>
+                </div>
+            `;
+            insights += '</div>';
+            
+            // Add trend analysis
+            insights += '<div style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin-top: 20px;">';
+            insights += '<h4 style="margin-bottom: 15px; color: #667eea;">Performance Patterns</h4>';
+            
+            if (scoreRange <= 5) {
+                insights += '<p>✅ <strong>Consistent Performance:</strong> Scores are very consistent across calls (range: ' + scoreRange + ' points).</p>';
+            } else if (scoreRange <= 15) {
+                insights += '<p>⚠️ <strong>Moderate Variation:</strong> Some variation in performance (range: ' + scoreRange + ' points). Review lower-scoring calls for improvement areas.</p>';
+            } else {
+                insights += '<p>🔴 <strong>High Variation:</strong> Significant variation in performance (range: ' + scoreRange + ' points). This indicates inconsistent service quality.</p>';
+            }
+            
+            insights += '</div></div>';
+            
+            return insights;
+        }
+    </script>
+</body>
+</html>
