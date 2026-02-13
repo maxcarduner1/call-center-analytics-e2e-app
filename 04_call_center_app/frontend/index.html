@@ -2496,7 +2496,7 @@
             chatContainer.scrollTop = chatContainer.scrollHeight;
             
             try {
-                // Call agent endpoint
+                // Call agent endpoint (streaming SSE)
                 const response = await fetch('/api/agent/chat', {
                     method: 'POST',
                     headers: {
@@ -2506,71 +2506,83 @@
                         messages: agentMessages
                     })
                 });
-                
+
                 // Remove typing indicator
                 typingDiv.remove();
-                
+
                 if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.detail || 'Failed to get response from agent');
+                    let errorDetail = 'Failed to get response from agent';
+                    try {
+                        const error = await response.json();
+                        errorDetail = error.detail || errorDetail;
+                    } catch (_) {}
+                    throw new Error(errorDetail);
                 }
-                
-                const data = await response.json();
-                
-                // Log the full response for debugging
-                console.log('Agent response:', data);
-                console.log('Agent response type:', typeof data);
-                console.log('Agent response keys:', Object.keys(data));
-                
-                // Extract assistant response - recursively search for text content
+
+                // Create an assistant bubble that we'll stream text into
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'agent-message assistant';
+                const bubbleDiv = document.createElement('div');
+                bubbleDiv.className = 'agent-message-bubble';
+                messageDiv.appendChild(bubbleDiv);
+                chatContainer.appendChild(messageDiv);
+
                 let assistantMessage = '';
-                
-                // Helper function to recursively extract text content
-                function extractText(obj, depth = 0) {
-                    if (depth > 5) return null; // Prevent infinite recursion
-                    
-                    if (typeof obj === 'string') {
-                        return obj;
-                    }
-                    
-                    if (!obj || typeof obj !== 'object') {
-                        return null;
-                    }
-                    
-                    // Common field names for text content
-                    const textFields = ['content', 'text', 'message', 'response', 'answer', 'output'];
-                    for (const field of textFields) {
-                        if (obj[field]) {
-                            const extracted = extractText(obj[field], depth + 1);
-                            if (extracted) return extracted;
+
+                // Read the SSE stream from the backend
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    // Keep the last (possibly incomplete) line in the buffer
+                    buffer = lines.pop();
+
+                    for (const line of lines) {
+                        if (!line.startsWith('data:')) continue;
+                        const payload = line.slice(5).trim();
+                        if (payload === '[DONE]') continue;
+
+                        try {
+                            const event = JSON.parse(payload);
+                            const eventType = event.type;
+
+                            // Accumulate text deltas
+                            if (eventType === 'response.output_text.delta') {
+                                const delta = event.delta || '';
+                                assistantMessage += delta;
+                                // Render incrementally with markdown
+                                if (typeof marked !== 'undefined') {
+                                    bubbleDiv.innerHTML = marked.parse(assistantMessage);
+                                } else {
+                                    bubbleDiv.textContent = assistantMessage;
+                                }
+                                chatContainer.scrollTop = chatContainer.scrollHeight;
+                            }
+                        } catch (parseErr) {
+                            // Not valid JSON — skip
+                            console.debug('Skipping non-JSON SSE line:', line);
                         }
                     }
-                    
-                    // Check if it's an array
-                    if (Array.isArray(obj) && obj.length > 0) {
-                        // Try to get the last item (usually the latest message)
-                        const lastItem = obj[obj.length - 1];
-                        const extracted = extractText(lastItem, depth + 1);
-                        if (extracted) return extracted;
-                    }
-                    
-                    return null;
                 }
-                
-                assistantMessage = extractText(data);
-                
-                // Fallback to pretty JSON if we couldn't extract text
+
+                // Final render pass (in case the last chunk wasn't newline-terminated)
+                if (typeof marked !== 'undefined' && assistantMessage) {
+                    bubbleDiv.innerHTML = marked.parse(assistantMessage);
+                }
+
+                // If we never received any text deltas, show a fallback
                 if (!assistantMessage) {
-                    console.error('Could not extract text from response, showing full object:', data);
-                    assistantMessage = 'Response received but could not extract text. Full response:\n\n```json\n' + 
-                                     JSON.stringify(data, null, 2) + 
-                                     '\n```';
+                    assistantMessage = 'Agent returned an empty response.';
+                    bubbleDiv.textContent = assistantMessage;
                 }
-                
-                console.log('Extracted message:', assistantMessage);
-                
-                // Add assistant response to UI and messages
-                addAgentMessage('assistant', assistantMessage);
+
+                console.log('Streamed message:', assistantMessage);
                 agentMessages.push({ role: 'assistant', content: assistantMessage });
                 
             } catch (error) {
